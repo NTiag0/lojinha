@@ -17,8 +17,45 @@ function toolbar(extra=''){return `<div class="toolbar"><label class="search">${
 function filterRows(rows){return rows.filter(x=>!search||JSON.stringify(x).toLowerCase().includes(search.toLowerCase()));}
 function dated(rows){return rows.filter(x=>(!dateFrom||(x.date||x.createdAt?.slice(0,10))>=dateFrom)&&(!dateTo||(x.date||x.createdAt?.slice(0,10))<=dateTo));}
 function dates(){return `<div class="row wrap"><label class="field"><span>De</span><input type="date" id="from" value="${dateFrom}"></label><label class="field"><span>Até</span><input type="date" id="to" value="${dateTo}"></label>${btn('Aplicar','filters','search')}</div>`}
-async function api(path,data,method='POST') {const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const body=await res.json();if(res.status===401){location.replace('/login');throw Error('Sua sessão expirou. Entre novamente.');}if(!res.ok)throw Error(body.error||'Falha ao salvar.');return body;}
+async function api(path,data,method='POST') {
+    if(S.hosting==='cloudflare' && /^products(?:\/[^/]+)?$/.test(path) && data?.photo?.startsWith('data:image/')){
+        const image=await (await fetch(data.photo)).blob();
+        const uploaded=await fetch('/api/photos',{method:'POST',headers:{'Content-Type':image.type},body:image});
+        const result=await uploaded.json();
+        if(!uploaded.ok)throw Error(result.error||'Não foi possível enviar a foto.');
+        data={...data,photo:result.photo};
+    }
+    const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const body=await res.json();
+    if(res.status===401){location.replace('/login');throw Error('Sua sessão expirou. Entre novamente.');}
+    if(!res.ok)throw Error(body.error||'Falha ao salvar.');
+    return body;
+}
 async function load(){const res=await fetch('/api/state');if(res.status===401){location.replace('/login');throw Error('Entre na sua conta.');}if(!res.ok)throw Error('Servidor indisponível');S=await res.json();document.body.classList.toggle('light',S.settings.theme==='light');applyBranding(S.settings);}
+async function exportBackup(){
+    const edge=S.hosting==='cloudflare';
+    const response=await fetch(edge?'/api/backup/manifest':'/api/backup');
+    if(!response.ok)throw Error('Não foi possível gerar o backup.');
+    const backup=await response.json();
+    if(edge){
+        const images=new Map();
+        for(const product of backup.records.products){
+            if(!product.photo?.startsWith('/api/photos/'))continue;
+            if(!images.has(product.photo)){
+                const image=await fetch(product.photo);
+                if(!image.ok)throw Error('Não foi possível incluir uma foto no backup. Tente novamente.');
+                const blob=await image.blob();
+                const value=await new Promise((resolve,reject)=>{
+                    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);
+                });
+                images.set(product.photo,value);
+            }
+            product.photo=images.get(product.photo);
+        }
+    }
+    download(JSON.stringify(backup),'lojinha-backup-'+today()+'.json','application/json');
+    toast('Cópia de segurança preparada.');
+}
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');setTimeout(()=>$('#toast').classList.remove('show'),3600)}
 function nav(id){location.hash=id;document.body.classList.remove('menuopen')}
 let menuOpen={};
@@ -197,7 +234,7 @@ case 'edit':entityForm(a,b);break;
 case 'archive':if(confirm('Arquivar este registro? O histórico será preservado.')){await api(a+'/'+b,{},'DELETE');await refresh('Registro arquivado.')}break;
 case 'close-modal':closeModal();break;
 case 'backup-previous':{const response=await fetch('/api/backup/previous');if(response.status===401){location.replace('/login');break;}if(!response.ok)throw Error((await response.json()).error||'Não foi possível baixar a cópia anterior.');download(await response.text(),'lojinha-antes-da-restauracao.json','application/json');break;}
-case 'backup-download':{const response=await fetch('/api/backup');if(!response.ok)throw Error('Não foi possível gerar o backup.');download(await response.text(),'lojinha-backup-'+today()+'.json','application/json');toast('Cópia de segurança preparada.');break;}
+case 'backup-download':{await exportBackup();break;}
 case 'restore':{const file=$('#backupfile').files[0];if(!file)throw Error('Selecione um backup.');if(file.size>20_000_000)throw Error('Use um arquivo de até 20 MB.');const backup=JSON.parse(await file.text());if(confirm('Substituir todos os dados locais por este backup? Uma cópia do banco atual será preservada.')){await api('restore',{backup});await refresh('Backup restaurado.')}break;}
 case 'export':exportCSV();break;
 case 'print':printHTML('<h1>'+esc(titles[route])+'</h1><p>'+esc(S.settings.company)+' · '+datefmt(today())+'</p>'+$('#content').innerHTML,titles[route]);break;

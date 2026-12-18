@@ -1,0 +1,40 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "loja-hc",
+	"main": "cloudflare/worker.js",
+	"account_id": "b221fab4872ef104c00285dd1b6a361d",
+	"compatibility_date": "2026-12-18",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+  "workers_dev": true,
+  "hyperdrive": [
+    {"binding": "HYPERDRIVE", "id": "b21110f97de94f00b5f1b6f9ddc66875"}
+  ],
+	"preview_urls": false,
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"html_handling": "none",
+		"run_worker_first": [
+			"/",
+			"/index.html",
+			"/login",
+			"/api/*",
+			"/healthz"
+		]
+	},
+	"vars": {
+		"LOJINHA_ADMIN_USER": "handerson"
+	},
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 0.1
+	},
+	"kv_namespaces": [
+		{
+			"binding": "IMAGES",
+			"id": "c0ff6bd4c12f4924911b1bb40a8a3dbf"
+		}
+	]
+}

@@ -4,7 +4,16 @@
   "private": true,
   "scripts": {
     "start": "python server.py",
-    "test": "python -m unittest discover -s tests -v && node --test tests/branding.test.mjs"
+    "test": "python -m unittest discover -s tests -v && node --test tests/branding.test.mjs tests/cloudflare.test.mjs tests/cloudflare-backup.test.mjs",
+    "dev:cloudflare": "wrangler dev",
+    "deploy:cloudflare": "wrangler deploy"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
 }
